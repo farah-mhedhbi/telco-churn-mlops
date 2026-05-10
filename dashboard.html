@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ChurnIQ — Churn Risk Analyzer</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#09090b;--bg1:#18181b;--bg2:#27272a;--bg3:#3f3f46;
+  --border:#27272a;--border2:#3f3f46;
+  --t1:#fafafa;--t2:#a1a1aa;--t3:#71717a;--t4:#52525b;
+  --accent:#8b5cf6;--accent-dim:rgba(139,92,246,0.15);--accent-hover:#7c3aed;
+  --green:#22c55e;--green-dim:rgba(34,197,94,0.1);
+  --amber:#f59e0b;--amber-dim:rgba(245,158,11,0.1);
+  --red:#ef4444;--red-dim:rgba(239,68,68,0.1);
+  --blue:#3b82f6;--blue-dim:rgba(59,130,246,0.1);
+  --r:6px;--r2:10px;
+}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--t1);min-height:100vh;font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.app{display:flex;min-height:100vh}
+.sidebar{width:260px;flex-shrink:0;background:var(--bg1);border-right:1px solid var(--border);position:fixed;top:0;left:0;bottom:0;display:flex;flex-direction:column;z-index:50}
+.sb-brand{padding:22px 20px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+.sb-logo{width:30px;height:30px;background:var(--accent);border-radius:7px;display:grid;place-items:center;flex-shrink:0}
+.sb-logo svg{width:15px;height:15px;stroke:white;fill:none;stroke-width:2.5}
+.sb-name{font-size:15px;font-weight:600;letter-spacing:-.3px}
+.sb-tag{font-size:11px;color:var(--t3);font-family:'JetBrains Mono',monospace}
+.sb-nav{padding:14px 10px;flex:1}
+.sb-group-label{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--t4);padding:8px 10px 4px}
+.sb-item{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:var(--r);font-size:13px;color:var(--t2);cursor:pointer;transition:.12s;user-select:none}
+.sb-item:hover{background:var(--bg2);color:var(--t1)}
+.sb-item.active{background:var(--accent-dim);color:var(--accent)}
+.sb-item svg{width:15px;height:15px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.8}
+.sb-foot{padding:14px 18px;border-top:1px solid var(--border)}
+.status-row{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--t3);font-family:'JetBrains Mono',monospace}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--t4);flex-shrink:0}
+.dot.on{background:var(--green);box-shadow:0 0 8px var(--green)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+.dot.on{animation:blink 2s ease infinite}
+.content{margin-left:260px;flex:1;display:flex;flex-direction:column}
+.topbar{height:54px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 32px;position:sticky;top:0;z-index:20;background:rgba(9,9,11,.85);backdrop-filter:blur(14px)}
+.tb-title{font-size:14px;font-weight:500}
+.tb-sub{font-size:11px;color:var(--t3);font-family:'JetBrains Mono',monospace}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:var(--r);font-size:13px;font-weight:500;font-family:'Inter',sans-serif;cursor:pointer;border:none;transition:.15s;white-space:nowrap}
+.btn svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.5}
+.btn-ghost{background:transparent;color:var(--t2);border:1px solid var(--border2)}
+.btn-ghost:hover{color:var(--t1);border-color:var(--t3);background:var(--bg2)}
+.btn-accent{background:var(--accent);color:#fff;border:none}
+.btn-accent:hover{background:var(--accent-hover)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.page{padding:36px 32px;flex:1;display:none}
+.page.active{display:block}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:36px}
+.mcard{background:var(--bg1);border:1px solid var(--border);border-radius:var(--r2);padding:18px 20px}
+.mcard-label{font-size:11px;color:var(--t3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:8px;font-weight:500}
+.mcard-val{font-size:24px;font-weight:700;letter-spacing:-.6px;font-family:'JetBrains Mono',monospace;line-height:1}
+.mcard-sub{font-size:11px;color:var(--t3);margin-top:5px}
+.cv-white{color:var(--t1)}.cv-green{color:var(--green)}.cv-amber{color:var(--amber)}.cv-purple{color:var(--accent)}.cv-blue{color:var(--blue)}
+.wizard-wrap{max-width:800px;margin:0 auto}
+.stepper{display:flex;align-items:center;margin-bottom:28px}
+.step-item{display:flex;align-items:center;flex:1}
+.step-item:last-child{flex:0}
+.step-circle{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;flex-shrink:0;transition:.25s;border:1.5px solid var(--border2);color:var(--t3);background:var(--bg1)}
+.step-circle.done{background:var(--accent);border-color:var(--accent);color:#fff}
+.step-circle.active{border-color:var(--accent);color:var(--accent);background:var(--accent-dim)}
+.step-circle svg{width:13px;height:13px;fill:none;stroke:white;stroke-width:2.5}
+.step-label{font-size:12px;font-weight:500;color:var(--t3);transition:.25s;margin-left:8px}
+.step-label.active{color:var(--t1)}.step-label.done{color:var(--t2)}
+.step-connector{flex:1;height:1px;background:var(--border2);margin:0 12px;transition:.25s}
+.step-connector.done{background:var(--accent)}
+.wcard{background:var(--bg1);border:1px solid var(--border);border-radius:var(--r2);overflow:hidden}
+.wcard-head{padding:24px 28px 0}
+.wcard-step-label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--accent);margin-bottom:4px}
+.wcard-title{font-size:18px;font-weight:600;letter-spacing:-.3px}
+.wcard-desc{font-size:13px;color:var(--t2);margin-top:4px}
+.wcard-body{padding:24px 28px}
+.wcard-foot{padding:16px 28px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.015)}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.field{display:flex;flex-direction:column;gap:5px}
+.field-label{font-size:12px;font-weight:500;color:var(--t2)}
+.field-ctrl{background:var(--bg2);border:1px solid var(--border2);border-radius:var(--r);padding:8px 11px;color:var(--t1);font-size:13px;font-family:'Inter',sans-serif;outline:none;transition:.15s;-webkit-appearance:none;appearance:none;width:100%}
+.field-ctrl:hover{border-color:var(--t4)}
+.field-ctrl:focus{border-color:var(--accent);background:var(--bg3)}
+.field-ctrl option{background:#27272a}
+.sep{height:1px;background:var(--border);margin:20px 0}
+.group-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--t4);margin-bottom:12px}
+.panel{display:none}.panel.active{display:block}
+.result-wrap{padding:28px}
+.result-hero{border-radius:var(--r2);padding:28px 30px;margin-bottom:18px;border:1px solid var(--border);transition:.3s}
+.result-hero.low{border-color:rgba(34,197,94,.3);background:rgba(34,197,94,.04)}
+.result-hero.medium{border-color:rgba(245,158,11,.3);background:rgba(245,158,11,.04)}
+.result-hero.high{border-color:rgba(239,68,68,.3);background:rgba(239,68,68,.04)}
+.result-row{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:20px}
+.result-score{font-size:64px;font-weight:700;letter-spacing:-3px;font-family:'JetBrains Mono',monospace;line-height:1}
+.result-score.low{color:var(--green)}.result-score.medium{color:var(--amber)}.result-score.high{color:var(--red)}
+.result-meta{text-align:right}
+.risk-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 14px;border-radius:20px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px}
+.risk-badge::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;flex-shrink:0}
+.risk-badge.low{background:var(--green-dim);color:var(--green)}
+.risk-badge.medium{background:var(--amber-dim);color:var(--amber)}
+.risk-badge.high{background:var(--red-dim);color:var(--red)}
+.result-cid{font-size:12px;color:var(--t3);font-family:'JetBrains Mono',monospace}
+.bar-track{height:5px;background:var(--bg3);border-radius:3px;overflow:hidden}
+.bar-fill{height:100%;border-radius:3px;width:0;transition:width 1s cubic-bezier(.16,1,.3,1)}
+.bar-fill.low{background:var(--green)}.bar-fill.medium{background:var(--amber)}.bar-fill.high{background:var(--red)}
+.result-interp{margin-top:16px;font-size:13px;color:var(--t1);line-height:1.7;padding:14px 16px;background:var(--bg2);border-radius:var(--r);border-left:3px solid currentColor}
+.result-interp.low{border-color:var(--green)}.result-interp.medium{border-color:var(--amber)}.result-interp.high{border-color:var(--red)}
+.summary-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
+.summary-item{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:10px 14px}
+.summary-key{font-size:11px;color:var(--t3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px}
+.summary-val{font-size:13px;font-weight:500;font-family:'JetBrains Mono',monospace}
+.err{display:none;margin:0 28px 16px;padding:12px 14px;background:var(--red-dim);border:1px solid rgba(239,68,68,.25);border-radius:var(--r);font-size:13px;color:#fca5a5;line-height:1.5}
+.err.show{display:block}
+.ld{display:none;align-items:center;gap:8px;font-size:12px;color:var(--t3)}
+.ld.show{display:flex}
+.spin{width:14px;height:14px;border:1.5px solid var(--bg3);border-top-color:var(--t2);border-radius:50%;animation:rot .6s linear infinite;flex-shrink:0}
+@keyframes rot{to{transform:rotate(360deg)}}
+.log-section{margin-top:36px}
+.log-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:14px}
+.log-title{font-size:15px;font-weight:600}
+.log-count{font-size:12px;color:var(--t3)}
+.tbl-card{background:var(--bg1);border:1px solid var(--border);border-radius:var(--r2);overflow:hidden}
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th{padding:12px 16px;text-align:left;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--t3);border-bottom:1px solid var(--border)}
+td{padding:13px 16px;font-size:13px;border-bottom:1px solid var(--border)}
+tbody tr:last-child td{border-bottom:none}
+tbody tr{transition:.1s}
+tbody tr:hover td{background:var(--bg2)}
+.chip{display:inline-block;padding:2px 10px;border-radius:20px;font-size:11px;font-weight:600}
+.chip-low{background:var(--green-dim);color:var(--green)}
+.chip-medium{background:var(--amber-dim);color:var(--amber)}
+.chip-high{background:var(--red-dim);color:var(--red)}
+.empty-td{text-align:center;color:var(--t3);padding:40px!important}
+.mono{font-family:'JetBrains Mono',monospace}
+.clickable-row{cursor:pointer}
+.page-header{margin-bottom:28px}
+.page-title{font-size:20px;font-weight:600;letter-spacing:-.4px}
+.page-sub{font-size:13px;color:var(--t2);margin-top:4px}
+.filter-row{display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap}
+.filter-btn{padding:5px 14px;border-radius:20px;font-size:12px;font-weight:500;cursor:pointer;border:1px solid var(--border2);background:transparent;color:var(--t2);transition:.15s;font-family:'Inter',sans-serif}
+.filter-btn:hover{color:var(--t1);border-color:var(--t3)}
+.filter-btn.active{background:var(--accent-dim);color:var(--accent);border-color:var(--accent)}
+.filter-btn.f-low.active{background:var(--green-dim);color:var(--green);border-color:var(--green)}
+.filter-btn.f-medium.active{background:var(--amber-dim);color:var(--amber);border-color:var(--amber)}
+.filter-btn.f-high.active{background:var(--red-dim);color:var(--red);border-color:var(--red)}
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:100;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+.modal-overlay.show{display:flex}
+.modal{background:var(--bg1);border:1px solid var(--border2);border-radius:var(--r2);width:560px;max-height:80vh;overflow-y:auto;box-shadow:0 24px 64px rgba(0,0,0,.6)}
+.modal-head{padding:22px 24px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:flex-start}
+.modal-title{font-size:16px;font-weight:600}
+.modal-close{background:none;border:none;color:var(--t3);cursor:pointer;font-size:20px;line-height:1;padding:2px 6px;border-radius:4px;transition:.15s}
+.modal-close:hover{color:var(--t1);background:var(--bg2)}
+.modal-body{padding:20px 24px}
+.modal-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.modal-item{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:10px 14px}
+.modal-key{font-size:11px;color:var(--t3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px}
+.modal-val{font-size:13px;font-weight:500;font-family:'JetBrains Mono',monospace}
+.modal-hero{display:flex;align-items:center;gap:16px;padding:16px;background:var(--bg2);border-radius:var(--r2);margin-bottom:16px;border:1px solid var(--border)}
+.modal-score{font-size:40px;font-weight:700;font-family:'JetBrains Mono',monospace;letter-spacing:-1.5px}
+.perf-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:28px}
+.charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px}
+.chart-card{background:var(--bg1);border:1px solid var(--border);border-radius:var(--r2);padding:22px}
+.chart-card-full{background:var(--bg1);border:1px solid var(--border);border-radius:var(--r2);padding:22px;margin-bottom:20px}
+.chart-title{font-size:13px;font-weight:600;margin-bottom:4px}
+.chart-sub{font-size:12px;color:var(--t3);margin-bottom:18px}
+.chart-wrap{position:relative;height:260px}
+.chart-wrap-lg{position:relative;height:320px}
+.mlflow-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px}
+.info-card{background:var(--bg1);border:1px solid var(--border);border-radius:var(--r2);padding:22px}
+.info-title{font-size:13px;font-weight:600;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+.info-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)}
+.info-row:last-child{border-bottom:none}
+.info-key{font-size:12px;color:var(--t2)}
+.info-val{font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--t1);font-weight:500}
+.run-row{display:grid;grid-template-columns:auto 1fr auto auto;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border);transition:.1s}
+.run-row:last-child{border-bottom:none}
+.run-row:hover{background:var(--bg2)}
+.run-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.run-name{font-size:13px;font-weight:500}
+.run-time{font-size:11px;color:var(--t3);font-family:'JetBrains Mono',monospace}
+.run-auc{font-size:13px;font-weight:600;font-family:'JetBrains Mono',monospace;color:var(--accent)}
+.mlflow-link{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent);border-radius:var(--r);font-size:13px;font-weight:500;text-decoration:none;transition:.15s;cursor:pointer}
+.mlflow-link:hover{background:var(--accent);color:#fff}
+.mlflow-link svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2}
+.badge-best{display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;text-transform:uppercase;background:var(--accent-dim);color:var(--accent);margin-left:8px}
+</style>
+</head>
+<body>
+<div class="app">
+
+<aside class="sidebar">
+  <div class="sb-brand">
+    <div class="sb-logo"><svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+    <div><div class="sb-name">ChurnIQ</div><div class="sb-tag">telco · v1.0</div></div>
+  </div>
+  <nav class="sb-nav">
+    <div class="sb-group-label">Workspace</div>
+    <div class="sb-item active" onclick="showPage('overview',this)"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Overview</div>
+    <div class="sb-item" onclick="showPage('customers',this)"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Customers</div>
+    <div class="sb-group-label">Model</div>
+    <div class="sb-item" onclick="showPage('performance',this)"><svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Performance</div>
+    <div class="sb-item" onclick="showPage('mlflow',this)"><svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>MLflow</div>
+  </nav>
+  <div class="sb-foot"><div class="status-row"><div class="dot" id="dot"></div><span id="apiLbl">checking…</span></div></div>
+</aside>
+
+<div class="content">
+  <header class="topbar">
+    <div><div class="tb-title" id="topbarTitle">Churn Risk Analyzer</div><div class="tb-sub">Gradient Boosting · ROC-AUC 0.8361 · Telco Dataset</div></div>
+    <button class="btn btn-ghost" onclick="checkAPI()"><svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>Refresh</button>
+  </header>
+
+  <!-- OVERVIEW -->
+  <div class="page active" id="page-overview">
+    <div class="metrics">
+      <div class="mcard"><div class="mcard-label">ROC-AUC</div><div class="mcard-val cv-white">0.8361</div><div class="mcard-sub">Test set · real value</div></div>
+      <div class="mcard"><div class="mcard-label">Churn Rate</div><div class="mcard-val cv-amber">26.5%</div><div class="mcard-sub">7,043 customers</div></div>
+      <div class="mcard"><div class="mcard-label">Recall</div><div class="mcard-val cv-green">70.86%</div><div class="mcard-sub">Churners caught</div></div>
+      <div class="mcard"><div class="mcard-label">Session Predictions</div><div class="mcard-val cv-purple mono" id="cntEl">0</div><div class="mcard-sub">This session</div></div>
+    </div>
+    <div class="wizard-wrap">
+      <div class="stepper">
+        <div class="step-item"><div class="step-circle active" id="sc0"><span>1</span></div><div class="step-label active" id="sl0">Profile</div><div class="step-connector" id="conn0"></div></div>
+        <div class="step-item"><div class="step-circle" id="sc1"><span>2</span></div><div class="step-label" id="sl1">Services</div><div class="step-connector" id="conn1"></div></div>
+        <div class="step-item"><div class="step-circle" id="sc2"><span>3</span></div><div class="step-label" id="sl2">Billing</div><div class="step-connector" id="conn2"></div></div>
+        <div class="step-item"><div class="step-circle" id="sc3"><span>4</span></div><div class="step-label" id="sl3">Result</div></div>
+      </div>
+      <div class="wcard">
+        <div class="panel active" id="panel0">
+          <div class="wcard-head"><div class="wcard-step-label">Step 1 of 3</div><div class="wcard-title">Customer Profile</div><div class="wcard-desc">Basic demographic and account information</div></div>
+          <div class="wcard-body"><div class="grid3">
+            <div class="field"><label class="field-label">Customer ID</label><input class="field-ctrl" id="fId" type="text" placeholder="e.g. CUST-001" value="CUST-001"></div>
+            <div class="field"><label class="field-label">Gender</label><select class="field-ctrl" id="fGender"><option>Female</option><option>Male</option></select></div>
+            <div class="field"><label class="field-label">Senior Citizen</label><select class="field-ctrl" id="fSenior"><option value="0">No</option><option value="1">Yes</option></select></div>
+            <div class="field"><label class="field-label">Partner</label><select class="field-ctrl" id="fPartner"><option>No</option><option>Yes</option></select></div>
+            <div class="field"><label class="field-label">Dependents</label><select class="field-ctrl" id="fDep"><option>No</option><option>Yes</option></select></div>
+            <div class="field"><label class="field-label">Tenure (months)</label><input class="field-ctrl" id="fTenure" type="number" value="12" min="0" max="72"></div>
+          </div></div>
+          <div class="wcard-foot">
+            <div style="display:flex;gap:8px"><button class="btn btn-ghost" onclick="loadHigh()">High-risk example</button><button class="btn btn-ghost" onclick="loadLow()">Low-risk example</button></div>
+            <button class="btn btn-accent" onclick="goStep(1)">Next — Services <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></button>
+          </div>
+        </div>
+        <div class="panel" id="panel1">
+          <div class="wcard-head"><div class="wcard-step-label">Step 2 of 3</div><div class="wcard-title">Subscribed Services</div><div class="wcard-desc">Phone, internet and add-on services</div></div>
+          <div class="wcard-body">
+            <div class="group-title">Phone & Internet</div>
+            <div class="grid3">
+              <div class="field"><label class="field-label">Phone Service</label><select class="field-ctrl" id="fPhone"><option>Yes</option><option>No</option></select></div>
+              <div class="field"><label class="field-label">Multiple Lines</label><select class="field-ctrl" id="fLines"><option>No</option><option>Yes</option><option>No phone service</option></select></div>
+              <div class="field"><label class="field-label">Internet Service</label><select class="field-ctrl" id="fInternet"><option>Fiber optic</option><option>DSL</option><option>No</option></select></div>
+            </div>
+            <div class="sep"></div>
+            <div class="group-title">Add-on Services</div>
+            <div class="grid3">
+              <div class="field"><label class="field-label">Online Security</label><select class="field-ctrl" id="fSecurity"><option>No</option><option>Yes</option><option>No internet service</option></select></div>
+              <div class="field"><label class="field-label">Online Backup</label><select class="field-ctrl" id="fBackup"><option>No</option><option>Yes</option><option>No internet service</option></select></div>
+              <div class="field"><label class="field-label">Device Protection</label><select class="field-ctrl" id="fDevice"><option>No</option><option>Yes</option><option>No internet service</option></select></div>
+              <div class="field"><label class="field-label">Tech Support</label><select class="field-ctrl" id="fTech"><option>No</option><option>Yes</option><option>No internet service</option></select></div>
+              <div class="field"><label class="field-label">Streaming TV</label><select class="field-ctrl" id="fTV"><option>No</option><option>Yes</option><option>No internet service</option></select></div>
+              <div class="field"><label class="field-label">Streaming Movies</label><select class="field-ctrl" id="fMovies"><option>No</option><option>Yes</option><option>No internet service</option></select></div>
+            </div>
+          </div>
+          <div class="wcard-foot">
+            <button class="btn btn-ghost" onclick="goStep(0)"><svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg> Back</button>
+            <button class="btn btn-accent" onclick="goStep(2)">Next — Billing <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></button>
+          </div>
+        </div>
+        <div class="panel" id="panel2">
+          <div class="wcard-head"><div class="wcard-step-label">Step 3 of 3</div><div class="wcard-title">Billing & Contract</div><div class="wcard-desc">Contract type, payment method and charges</div></div>
+          <div class="wcard-body"><div class="grid3">
+            <div class="field"><label class="field-label">Contract</label><select class="field-ctrl" id="fContract"><option>Month-to-month</option><option>One year</option><option>Two year</option></select></div>
+            <div class="field"><label class="field-label">Paperless Billing</label><select class="field-ctrl" id="fPaper"><option>Yes</option><option>No</option></select></div>
+            <div class="field"><label class="field-label">Payment Method</label><select class="field-ctrl" id="fPay"><option>Electronic check</option><option>Mailed check</option><option>Bank transfer (automatic)</option><option>Credit card (automatic)</option></select></div>
+            <div class="field"><label class="field-label">Monthly Charges ($)</label><input class="field-ctrl" id="fMonthly" type="number" value="85.50" step="0.01"></div>
+            <div class="field"><label class="field-label">Total Charges ($)</label><input class="field-ctrl" id="fTotal" type="number" value="1026.00" step="0.01"></div>
+          </div></div>
+          <div class="wcard-foot">
+            <button class="btn btn-ghost" onclick="goStep(1)"><svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg> Back</button>
+            <div style="display:flex;align-items:center;gap:12px">
+              <div class="ld" id="loader"><div class="spin"></div> Analyzing…</div>
+              <button class="btn btn-accent" id="predictBtn" onclick="predict()"><svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg> Run Prediction</button>
+            </div>
+          </div>
+          <div class="err" id="errBox"></div>
+        </div>
+        <div class="panel" id="panel3">
+          <div class="result-wrap">
+            <div class="result-hero" id="rHero">
+              <div class="result-row">
+                <div><div class="result-score" id="rScore">—</div><div style="font-size:12px;color:var(--t3);margin-top:5px">Churn probability</div></div>
+                <div class="result-meta"><div class="risk-badge" id="rBadge">—</div><div class="result-cid" id="rCid">—</div></div>
+              </div>
+              <div class="bar-track"><div class="bar-fill" id="rBar"></div></div>
+              <div class="result-interp" id="rInterp"></div>
+            </div>
+            <div class="summary-grid" id="summaryGrid"></div>
+            <div style="display:flex;gap:10px">
+              <button class="btn btn-accent" onclick="resetWizard()"><svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg> New Prediction</button>
+              <button class="btn btn-ghost" onclick="showPage('customers',null)">View All Customers</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="log-section">
+        <div class="log-head"><div class="log-title">Prediction Log</div><div class="log-count" id="logCount">No predictions yet</div></div>
+        <div class="tbl-card"><div class="tbl-wrap">
+          <table><thead><tr><th>Customer</th><th>Contract</th><th>Tenure</th><th>Monthly</th><th>Probability</th><th>Risk</th><th>Time</th></tr></thead>
+          <tbody id="logBody"><tr><td colspan="7" class="empty-td">Run your first prediction to see results here</td></tr></tbody></table>
+        </div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CUSTOMERS -->
+  <div class="page" id="page-customers">
+    <div class="page-header"><div class="page-title">Customers</div><div class="page-sub">All customers analyzed this session. Click a row to see full details.</div></div>
+    <div class="filter-row">
+      <button class="filter-btn active" onclick="filterCustomers('all',this)">All</button>
+      <button class="filter-btn f-high" onclick="filterCustomers('high',this)">High Risk</button>
+      <button class="filter-btn f-medium" onclick="filterCustomers('medium',this)">Medium Risk</button>
+      <button class="filter-btn f-low" onclick="filterCustomers('low',this)">Low Risk</button>
+    </div>
+    <div class="tbl-card"><div class="tbl-wrap">
+      <table><thead><tr><th>Customer ID</th><th>Contract</th><th>Internet</th><th>Tenure</th><th>Monthly</th><th>Churn Prob.</th><th>Risk</th><th>Time</th></tr></thead>
+      <tbody id="custBody"><tr><td colspan="8" class="empty-td">No customers yet — run predictions from Overview</td></tr></tbody></table>
+    </div></div>
+  </div>
+
+  <!-- PERFORMANCE -->
+  <div class="page" id="page-performance">
+    <div class="page-header"><div class="page-title">Model Performance</div><div class="page-sub">Gradient Boosting Classifier · Real metrics from test set · model_metrics.json</div></div>
+    <div class="perf-metrics">
+      <div class="mcard"><div class="mcard-label">ROC-AUC</div><div class="mcard-val cv-purple">0.8361</div><div class="mcard-sub">Test set</div></div>
+      <div class="mcard"><div class="mcard-label">F1-Score</div><div class="mcard-val cv-blue">0.6170</div><div class="mcard-sub">Harmonic mean</div></div>
+      <div class="mcard"><div class="mcard-label">Recall</div><div class="mcard-val cv-green">0.7086</div><div class="mcard-sub">Sensitivity</div></div>
+      <div class="mcard"><div class="mcard-label">Precision</div><div class="mcard-val cv-amber">0.5464</div><div class="mcard-sub">Positive predictive</div></div>
+    </div>
+    <div class="charts-grid">
+      <div class="chart-card">
+        <div class="chart-title">ROC Curve</div>
+        <div class="chart-sub">True Positive Rate vs False Positive Rate · AUC = 0.8361</div>
+        <div class="chart-wrap"><canvas id="rocChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Model Comparison</div>
+        <div class="chart-sub">ROC-AUC across all trained models</div>
+        <div class="chart-wrap"><canvas id="compChart"></canvas></div>
+      </div>
+    </div>
+    <div class="chart-card-full">
+      <div class="chart-title">Feature Importance</div>
+      <div class="chart-sub">Top 15 most influential features · Gradient Boosting · real values</div>
+      <div class="chart-wrap-lg"><canvas id="featChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- MLFLOW -->
+  <div class="page" id="page-mlflow">
+    <div class="page-header" style="display:flex;justify-content:space-between;align-items:flex-start">
+      <div><div class="page-title">MLflow Experiment Tracker</div><div class="page-sub">Experiment: telco-churn-detection · 4 runs logged</div></div>
+      <a class="mlflow-link" onclick="window.open('http://localhost:5000','_blank')"><svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>Open MLflow UI</a>
+    </div>
+    <div class="mlflow-grid">
+      <div class="info-card">
+        <div class="info-title">Best Model — Gradient Boosting</div>
+        <div class="info-row"><span class="info-key">Model type</span><span class="info-val">GradientBoostingClassifier</span></div>
+        <div class="info-row"><span class="info-key">n_estimators</span><span class="info-val">100</span></div>
+        <div class="info-row"><span class="info-key">learning_rate</span><span class="info-val">0.1</span></div>
+        <div class="info-row"><span class="info-key">max_depth</span><span class="info-val">3</span></div>
+        <div class="info-row"><span class="info-key">Sampling</span><span class="info-val">SMOTE</span></div>
+        <div class="info-row"><span class="info-key">Scaler</span><span class="info-val">StandardScaler</span></div>
+        <div class="info-row"><span class="info-key">n_features</span><span class="info-val">32</span></div>
+      </div>
+      <div class="info-card">
+        <div class="info-title">Test Set Metrics · Real Values</div>
+        <div class="info-row"><span class="info-key">ROC-AUC</span><span class="info-val" style="color:var(--accent)">0.8361</span></div>
+        <div class="info-row"><span class="info-key">Accuracy</span><span class="info-val">0.7665</span></div>
+        <div class="info-row"><span class="info-key">F1-Score</span><span class="info-val">0.6170</span></div>
+        <div class="info-row"><span class="info-key">Precision</span><span class="info-val">0.5464</span></div>
+        <div class="info-row"><span class="info-key">Recall</span><span class="info-val">0.7086</span></div>
+        <div class="info-row"><span class="info-key">Val split</span><span class="info-val">20% stratified</span></div>
+        <div class="info-row"><span class="info-key">Test split</span><span class="info-val">20% stratified</span></div>
+        <div class="info-row"><span class="info-key">Status</span><span class="info-val" style="color:var(--green)">FINISHED</span></div>
+      </div>
+    </div>
+    <div class="tbl-card">
+      <div style="padding:16px 18px;border-bottom:1px solid var(--border);font-size:13px;font-weight:600">All Runs</div>
+      <div class="run-row"><div class="run-dot" style="background:var(--accent)"></div><div><div class="run-name">Gradient_Boosting_run<span class="badge-best">Best</span></div><div class="run-time">2026-05-06 · 20:49</div></div><div class="run-auc">0.8361</div><div><span class="chip chip-low">Active</span></div></div>
+      <div class="run-row"><div class="run-dot" style="background:var(--blue)"></div><div><div class="run-name">Logistic_Regression_run</div><div class="run-time">2026-05-06 · 20:47</div></div><div class="run-auc" style="color:var(--blue)">0.8285</div><div><span class="chip" style="background:var(--blue-dim);color:var(--blue)">Done</span></div></div>
+      <div class="run-row"><div class="run-dot" style="background:var(--green)"></div><div><div class="run-name">Random_Forest_run</div><div class="run-time">2026-05-06 · 20:45</div></div><div class="run-auc" style="color:var(--green)">0.8148</div><div><span class="chip" style="background:var(--bg3);color:var(--t2)">Done</span></div></div>
+      <div class="run-row"><div class="run-dot" style="background:var(--t3)"></div><div><div class="run-name">XGBoost_run</div><div class="run-time">2026-05-06 · 20:43</div></div><div class="run-auc" style="color:var(--t2)">0.8051</div><div><span class="chip" style="background:var(--bg3);color:var(--t2)">Done</span></div></div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
+  <div class="modal">
+    <div class="modal-head">
+      <div><div class="modal-title" id="modalTitle">Customer Detail</div><div style="font-size:12px;color:var(--t3);margin-top:3px" id="modalTime"></div></div>
+      <button class="modal-close" onclick="closeModalDirect()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-hero">
+        <div><div class="modal-score" id="modalScore">—</div><div style="font-size:12px;color:var(--t3);margin-top:3px">Churn probability</div></div>
+        <div style="flex:1;padding-left:16px"><div class="risk-badge" id="modalBadge">—</div><div style="font-size:13px;color:var(--t2);margin-top:8px" id="modalInterp"></div></div>
+      </div>
+      <div class="modal-grid" id="modalGrid"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── REAL METRICS from model_metrics.json ──────────────
+const METRICS = {
+  roc_curve: [{"x":0.0,"y":0.0},{"x":0.0077,"y":0.1096},{"x":0.0203,"y":0.1898},{"x":0.0329,"y":0.2834},{"x":0.0415,"y":0.3449},{"x":0.0541,"y":0.4144},{"x":0.0705,"y":0.4492},{"x":0.086,"y":0.4759},{"x":0.1024,"y":0.5134},{"x":0.1227,"y":0.5455},{"x":0.143,"y":0.5829},{"x":0.1604,"y":0.6257},{"x":0.1836,"y":0.6604},{"x":0.2019,"y":0.6845},{"x":0.2145,"y":0.7112},{"x":0.2483,"y":0.7433},{"x":0.2754,"y":0.7674},{"x":0.2957,"y":0.7914},{"x":0.3159,"y":0.8209},{"x":0.3585,"y":0.8503},{"x":0.3836,"y":0.8797},{"x":0.4048,"y":0.9037},{"x":0.457,"y":0.9225},{"x":0.5324,"y":0.9439},{"x":0.5845,"y":0.9679},{"x":0.6763,"y":0.9866},{"x":0.7981,"y":0.9893},{"x":0.8696,"y":0.992},{"x":0.943,"y":0.9973},{"x":1.0,"y":1.0}],
+  features: {
+    labels: ["Contract_Month-to-month","tenure","MonthlyCharges","InternetService_Fiber optic","PaymentMethod_Electronic check","OnlineSecurity","InternetService_No","TechSupport","Contract_One year","Dependents","AvgMonthlyCharges","OnlineBackup","HasMultipleLines","PaymentMethod_Credit card (automatic)","TotalCharges"],
+    values: [0.4674,0.11707,0.06103,0.05539,0.05512,0.04104,0.02597,0.02243,0.02063,0.01944,0.01839,0.01501,0.0138,0.01285,0.00996]
+  },
+  comparison: {
+    labels: ["Logistic Regression","Random Forest","Gradient Boosting","XGBoost"],
+    values: [0.8285,0.8148,0.8321,0.8051]
+  }
+};
+
+const API='http://localhost:8000';
+let cnt=0,logs=[],cur=0,perfInit=false;
+
+function showPage(name,el){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-'+name).classList.add('active');
+  document.querySelectorAll('.sb-item').forEach(i=>i.classList.remove('active'));
+  if(el)el.classList.add('active');
+  else{const items=document.querySelectorAll('.sb-item');const map={overview:0,customers:1,performance:2,mlflow:3};if(map[name]!==undefined)items[map[name]].classList.add('active');}
+  const titles={overview:'Churn Risk Analyzer',customers:'Customers',performance:'Model Performance',mlflow:'MLflow Tracker'};
+  document.getElementById('topbarTitle').textContent=titles[name]||name;
+  if(name==='customers')renderCustomers('all');
+  if(name==='performance'&&!perfInit){initCharts();perfInit=true;}
+}
+
+async function checkAPI(){
+  const dot=document.getElementById('dot'),lbl=document.getElementById('apiLbl');
+  try{const r=await fetch(API+'/health',{signal:AbortSignal.timeout(3000)});if(r.ok){dot.className='dot on';lbl.textContent='localhost:8000';}else throw 0;}
+  catch{dot.className='dot';lbl.textContent='API offline';}
+}
+
+function goStep(n){document.getElementById('panel'+cur).className='panel';cur=n;document.getElementById('panel'+n).className='panel active';updateStepper();window.scrollTo({top:0,behavior:'smooth'});}
+function updateStepper(){
+  for(let i=0;i<4;i++){
+    const sc=document.getElementById('sc'+i),sl=document.getElementById('sl'+i);
+    if(i<cur){sc.className='step-circle done';sc.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>';sl.className='step-label done';}
+    else if(i===cur){sc.className='step-circle active';sc.innerHTML='<span>'+(i+1)+'</span>';sl.className='step-label active';}
+    else{sc.className='step-circle';sc.innerHTML='<span>'+(i+1)+'</span>';sl.className='step-label';}
+    if(i<3)document.getElementById('conn'+i).className='step-connector'+(i<cur?' done':'');
+  }
+}
+
+const g=id=>document.getElementById(id);
+const v=id=>g(id).value;
+const s=(id,val)=>{g(id).value=val;};
+function getPayload(){return{gender:v('fGender'),SeniorCitizen:+v('fSenior'),Partner:v('fPartner'),Dependents:v('fDep'),tenure:+v('fTenure'),PhoneService:v('fPhone'),MultipleLines:v('fLines'),InternetService:v('fInternet'),OnlineSecurity:v('fSecurity'),OnlineBackup:v('fBackup'),DeviceProtection:v('fDevice'),TechSupport:v('fTech'),StreamingTV:v('fTV'),StreamingMovies:v('fMovies'),Contract:v('fContract'),PaperlessBilling:v('fPaper'),PaymentMethod:v('fPay'),MonthlyCharges:+parseFloat(v('fMonthly')).toFixed(2),TotalCharges:+parseFloat(v('fTotal')).toFixed(2)};}
+
+async function predict(){
+  const err=g('errBox');err.className='err';
+  const ld=g('loader');ld.className='ld show';
+  const btn=g('predictBtn');btn.disabled=true;
+  const cid=v('fId')||'CUST-'+Date.now();
+  const payload=getPayload();
+  try{
+    const res=await fetch(`${API}/predict?customer_id=${encodeURIComponent(cid)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    if(!res.ok)throw new Error('API returned '+res.status);
+    const d=await res.json();
+    renderResult(d,cid,payload);addLog(d,cid,payload);
+    cnt++;g('cntEl').textContent=cnt;goStep(3);
+  }catch(e){err.className='err show';err.textContent='Could not reach the API. Make sure uvicorn is running on port 8000. — '+e.message;}
+  finally{ld.className='ld';btn.disabled=false;}
+}
+
+function renderResult(d,cid,payload){
+  const risk=d.risk_level.toLowerCase(),pct=(d.churn_probability*100).toFixed(1);
+  g('rHero').className='result-hero '+risk;
+  const sc=g('rScore');sc.className='result-score '+risk;sc.textContent=pct+'%';
+  const bg=g('rBadge');bg.className='risk-badge '+risk;bg.textContent=d.risk_level+' Risk';
+  g('rCid').textContent=cid;
+  const ri=g('rInterp');ri.className='result-interp '+risk;ri.textContent=d.prediction_interpretation;
+  const bar=g('rBar');bar.className='bar-fill '+risk;bar.style.width='0%';
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{bar.style.width=(d.churn_probability*100)+'%';}));
+  g('summaryGrid').innerHTML=[['Contract',payload.Contract],['Tenure',payload.tenure+' months'],['Internet',payload.InternetService],['Monthly','$'+payload.MonthlyCharges.toFixed(2)],['Payment',payload.PaymentMethod],['Total Charges','$'+payload.TotalCharges.toFixed(2)]].map(([k,vv])=>`<div class="summary-item"><div class="summary-key">${k}</div><div class="summary-val">${vv}</div></div>`).join('');
+}
+
+function addLog(d,cid,payload){
+  const risk=d.risk_level.toLowerCase();
+  logs.unshift({cid,contract:payload.Contract,internet:payload.InternetService,tenure:payload.tenure,monthly:payload.MonthlyCharges,prob:d.churn_probability,probPct:(d.churn_probability*100).toFixed(1)+'%',risk,interpretation:d.prediction_interpretation,time:new Date().toLocaleTimeString(),payload});
+  g('logCount').textContent=logs.length+' prediction'+(logs.length>1?'s':'');
+  g('logBody').innerHTML=logs.map((r,i)=>`<tr class="clickable-row" onclick="openModal(${i})"><td class="mono">${r.cid}</td><td>${r.contract}</td><td class="mono">${r.tenure}mo</td><td class="mono">$${r.monthly.toFixed(2)}</td><td class="mono" style="font-weight:600">${r.probPct}</td><td><span class="chip chip-${r.risk}">${r.risk.charAt(0).toUpperCase()+r.risk.slice(1)}</span></td><td style="color:var(--t3)">${r.time}</td></tr>`).join('');
+}
+function resetWizard(){goStep(0);}
+
+function filterCustomers(f,btn){
+  document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');renderCustomers(f);
+}
+function renderCustomers(f){
+  const body=g('custBody');
+  const filtered=f==='all'?logs:logs.filter(r=>r.risk===f);
+  if(!filtered.length){body.innerHTML='<tr><td colspan="8" class="empty-td">'+(logs.length?'No customers match this filter':'No customers yet — run predictions from Overview')+'</td></tr>';return;}
+  body.innerHTML=filtered.map(r=>`<tr class="clickable-row" onclick="openModal(${logs.indexOf(r)})"><td class="mono">${r.cid}</td><td>${r.contract}</td><td>${r.internet}</td><td class="mono">${r.tenure}mo</td><td class="mono">$${r.monthly.toFixed(2)}</td><td class="mono" style="font-weight:600">${r.probPct}</td><td><span class="chip chip-${r.risk}">${r.risk.charAt(0).toUpperCase()+r.risk.slice(1)}</span></td><td style="color:var(--t3)">${r.time}</td></tr>`).join('');
+}
+
+function openModal(i){
+  const r=logs[i],risk=r.risk;
+  g('modalTitle').textContent=r.cid;g('modalTime').textContent='Analyzed at '+r.time;
+  const sc=g('modalScore');sc.style.color=risk==='low'?'var(--green)':risk==='medium'?'var(--amber)':'var(--red)';sc.textContent=r.probPct;
+  const bg=g('modalBadge');bg.className='risk-badge '+risk;bg.textContent=r.risk.charAt(0).toUpperCase()+r.risk.slice(1)+' Risk';
+  g('modalInterp').textContent=r.interpretation;
+  const p=r.payload;
+  g('modalGrid').innerHTML=[['Gender',p.gender],['Senior Citizen',p.SeniorCitizen?'Yes':'No'],['Partner',p.Partner],['Dependents',p.Dependents],['Tenure',p.tenure+' months'],['Contract',p.Contract],['Internet',p.InternetService],['Phone',p.PhoneService],['Online Security',p.OnlineSecurity],['Tech Support',p.TechSupport],['Payment',p.PaymentMethod],['Paperless',p.PaperlessBilling],['Monthly Charges','$'+p.MonthlyCharges.toFixed(2)],['Total Charges','$'+p.TotalCharges.toFixed(2)]].map(([k,vv])=>`<div class="modal-item"><div class="modal-key">${k}</div><div class="modal-val">${vv}</div></div>`).join('');
+  g('modalOverlay').className='modal-overlay show';
+}
+function closeModal(e){if(e.target===g('modalOverlay'))closeModalDirect();}
+function closeModalDirect(){g('modalOverlay').className='modal-overlay';}
+
+function loadHigh(){s('fId','CUST-HIGH-001');s('fGender','Female');s('fSenior','0');s('fPartner','No');s('fDep','No');s('fTenure','2');s('fPhone','Yes');s('fLines','No');s('fInternet','Fiber optic');s('fSecurity','No');s('fBackup','No');s('fDevice','No');s('fTech','No');s('fTV','Yes');s('fMovies','Yes');s('fContract','Month-to-month');s('fPaper','Yes');s('fPay','Electronic check');s('fMonthly','95.50');s('fTotal','191.00');}
+function loadLow(){s('fId','CUST-LOW-001');s('fGender','Male');s('fSenior','0');s('fPartner','Yes');s('fDep','Yes');s('fTenure','60');s('fPhone','Yes');s('fLines','Yes');s('fInternet','DSL');s('fSecurity','Yes');s('fBackup','Yes');s('fDevice','Yes');s('fTech','Yes');s('fTV','No');s('fMovies','No');s('fContract','Two year');s('fPaper','No');s('fPay','Bank transfer (automatic)');s('fMonthly','55.00');s('fTotal','3300.00');}
+
+function initCharts(){
+  Chart.defaults.color='#71717a';Chart.defaults.borderColor='#27272a';
+
+  // ROC — vraies données
+  new Chart(g('rocChart'),{type:'line',data:{datasets:[
+    {label:'Gradient Boosting (AUC=0.8361)',data:METRICS.roc_curve,borderColor:'#8b5cf6',backgroundColor:'rgba(139,92,246,0.08)',fill:true,tension:.3,pointRadius:0,borderWidth:2},
+    {label:'Random Chance',data:[{x:0,y:0},{x:1,y:1}],borderColor:'#3f3f46',borderDash:[4,4],pointRadius:0,borderWidth:1.5,fill:false}
+  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{font:{size:11},boxWidth:12}}},scales:{x:{type:'linear',min:0,max:1,title:{display:true,text:'False Positive Rate',font:{size:11}}},y:{min:0,max:1,title:{display:true,text:'True Positive Rate',font:{size:11}}}}}});
+
+  // Comparison — vraies données
+  const compColors=METRICS.comparison.labels.map(l=>l==='Gradient Boosting'?'rgba(139,92,246,0.85)':l==='Logistic Regression'?'rgba(59,130,246,0.65)':l==='Random Forest'?'rgba(34,197,94,0.65)':'rgba(63,63,70,0.65)');
+  new Chart(g('compChart'),{type:'bar',data:{labels:METRICS.comparison.labels,datasets:[{label:'ROC-AUC',data:METRICS.comparison.values,backgroundColor:compColors,borderRadius:4,borderSkipped:false}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{min:0.78,max:0.85,ticks:{callback:v=>v.toFixed(3)}}}}});
+
+  // Features — vraies données
+  const fColors=METRICS.features.values.map((_,i)=>i===0?'rgba(139,92,246,0.9)':i<3?'rgba(59,130,246,0.7)':'rgba(63,63,70,0.65)');
+  new Chart(g('featChart'),{type:'bar',data:{labels:METRICS.features.labels,datasets:[{label:'Importance',data:METRICS.features.values,backgroundColor:fColors,borderRadius:3,borderSkipped:false}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{callback:v=>(v*100).toFixed(1)+'%'}},y:{ticks:{font:{size:11}}}}}});
+}
+
+checkAPI();
+</script>
+</body>
+</html>
